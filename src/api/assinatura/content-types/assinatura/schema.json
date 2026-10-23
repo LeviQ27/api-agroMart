@@ -1,0 +1,66 @@
+{
+  "kind": "collectionType",
+  "collectionName": "assinaturas_agromart",
+  "info": {
+    "singularName": "assinatura",
+    "pluralName": "assinaturas",
+    "displayName": "Assinatura de Cestas"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "cliente": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "loja": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::loja.loja"
+    },
+    "plano": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::plano.plano"
+    },
+    "periodicidade": {
+      "type": "enumeration",
+      "enum": [
+        "SEMANAL",
+        "MENSAL"
+      ],
+      "required": true
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": [
+        "ATIVA",
+        "CANCELADA"
+      ],
+      "default": "ATIVA"
+    },
+    "valor_por_ciclo": {
+      "type": "decimal",
+      "required": true
+    },
+    "proxima_cobranca": {
+      "type": "datetime",
+      "required": true
+    },
+    "pular_proxima_cesta": {
+      "type": "boolean",
+      "default": false
+    },
+    "ultima_cobranca": {
+      "type": "datetime"
+    },
+    "pagamentos": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::pagamento.pagamento",
+      "mappedBy": "assinatura"
+    }
+  }
+}
