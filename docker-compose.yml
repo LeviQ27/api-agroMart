@@ -11,6 +11,11 @@ services:
       POSTGRES_USER: ${DATABASE_USERNAME}
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
     ports:
-      - '5432:5432'
+      - "${POSTGRES_HOST_PORT}:${POSTGRES_CONTAINER_PORT}"
     volumes:
-      - ../data:/var/lib/postgresql/data
+      - agromart_pgdata:/var/lib/postgresql/data
+
+volumes:
+  agromart_pgdata:
+    name: agromart_pgdata
+    driver: local

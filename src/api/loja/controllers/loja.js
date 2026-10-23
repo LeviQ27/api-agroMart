@@ -79,7 +79,7 @@ const populateLoja = {
   banner: true,
   endereco: true,
   agricultor: true,
-  planos: { populate: { imagem: true, assinantes: true } },
+  planos: { populate: { imagem: true, assinantes: true, cestas: { populate: { imagem: true } } } },
   assinantes: { populate: { usuario: true, planos: true } },
   cestas: { populate: { imagem: true } },
   produto_avulsos: { populate: { imagem: true } },

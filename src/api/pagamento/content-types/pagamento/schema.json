@@ -107,6 +107,12 @@
       "type": "relation",
       "relation": "oneToOne",
       "target": "api::pedido.pedido"
+    },
+    "assinatura": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::assinatura.assinatura",
+      "inversedBy": "pagamentos"
     }
   }
 }
