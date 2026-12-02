@@ -61,6 +61,12 @@
       "relation": "oneToMany",
       "target": "api::pagamento.pagamento",
       "mappedBy": "assinatura"
+    },
+    "motivo_cancelamento": {
+      "type": "string"
+    },
+    "cancelada_em": {
+      "type": "datetime"
     }
   }
 }

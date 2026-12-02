@@ -18,18 +18,34 @@ const ownedStore=async(user,lojaId)=>{
 };
 const run=async(ctx,fn)=>{try {const user=await getUser(ctx);if(!user)return ctx.unauthorized('Faça login.');ctx.body={data:await fn(user)};}catch(e){ctx.status=e.status||400;ctx.body={error:{message:e.message}};}};
 const addCycle=(date,cycle)=>{const d=new Date(date);if(cycle==='SEMANAL')d.setUTCDate(d.getUTCDate()+7);else {const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);const end=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,end));}return d.toISOString();};
-const createCharge=async(subscription,user,store)=>{
+const createCharge=async(subscription,user,store,primeiraCobranca=false)=>{
  if(!store.chave_pix)throw Object.assign(new Error('Cadastre a chave Pix da loja.'),{status:400});
  const payment=await strapi.service('api::pagamento.pagamento').gerarPix({
   valor:subscription.valor_por_ciclo,loja:store.id,consumidor:relationId(subscription.cliente),
   referencia_pedido:`Assinatura #${subscription.id} - ${new Date().toISOString().slice(0,10)}`,
-  chave_pix:store.chave_pix,nome_recebedor:store.nome_recebedor_pix||store.nome,
+  chave_pix:store.chave_pix,nome_recebedor:store.nome_recebedor_pix,
   cidade_recebedor:store.cidade_recebedor_pix||'BRASILIA',
   data_vencimento:new Date(Date.now()+3*24*60*60*1000).toISOString(),
   observacao:`Cobrança de assinatura ${subscription.periodicidade.toLowerCase()}`
  },{...user,loja:store});
  await strapi.entityService.update('api::pagamento.pagamento',payment.id,{data:{assinatura:subscription.id}});
- return payment;
+ // A notificação é persistida como parte do resultado retornado ao aplicativo.
+ let notification = null;
+ let notificationError = null;
+ try {
+  notification = await strapi.service('api::notificacao.notificacao').criarCobrancaAssinatura({
+   clienteId: relationId(subscription.cliente),
+   assinaturaId: subscription.id,
+   pagamentoId: payment.id,
+   valor: subscription.valor_por_ciclo,
+   lojaNome: store.nome,
+   primeiraCobranca,
+  });
+ } catch (error) {
+  notificationError = "Não foi possível registrar a notificação da assinatura.";
+  strapi.log.error(`Cobrança ${payment.id}: falha ao criar notificação: ${error.stack || error.message}`);
+ }
+ return { payment, notification, notificationError };
 };
 module.exports={
  mine(ctx){return run(ctx,async u=>strapi.entityService.findMany(UID,{filters:{cliente:u.id},populate:['plano','loja','pagamentos'],sort:{createdAt:'desc'}}));},
@@ -45,7 +61,7 @@ module.exports={
   if(existing.length)throw new Error('Já existe assinatura ativa para esse plano.');
   const now=new Date().toISOString();const cycle=plan.periodicidade||'SEMANAL';
   const created=await strapi.entityService.create(UID,{data:{cliente:u.id,loja:lojaId,plano:planId,periodicidade:cycle,valor_por_ciclo:plan.valor,status:'ATIVA',proxima_cobranca:addCycle(now,cycle),ultima_cobranca:now}});
-  try{const payment=await createCharge({...created,cliente:u.id},u,store);return {assinatura:created,pagamento:payment};}
+  try{const charge=await createCharge({...created,cliente:u.id},u,store,true);return {assinatura:created,pagamento:charge.payment,notificacao:charge.notification ? {id:charge.notification.id,titulo:charge.notification.titulo,mensagem:charge.notification.mensagem} : null,avisoNotificacao:charge.notificationError};}
   catch(e){await strapi.entityService.delete(UID,created.id);throw e;}
  });},
  skip(ctx){return run(ctx,async u=>{
@@ -57,7 +73,7 @@ module.exports={
  cancel(ctx){return run(ctx,async u=>{
   const s=await strapi.entityService.findOne(UID,ctx.params.id,{populate:['cliente']});
   if(!s||relationId(s.cliente)!==u.id)throw Object.assign(new Error('Assinatura não encontrada.'),{status:404});
-  return strapi.entityService.update(UID,s.id,{data:{status:'CANCELADA'}});
+  return strapi.entityService.update(UID,s.id,{data:{status:'CANCELADA',motivo_cancelamento:'Cancelada pelo cliente',cancelada_em:new Date().toISOString()}});
  });},
  forStore(ctx){return run(ctx,async u=>{await ownedStore(u,ctx.params.lojaId);return strapi.entityService.findMany(UID,{filters:{loja:ctx.params.lojaId},populate:['plano','cliente','pagamentos']});});},
  renew(ctx){return run(ctx,async u=>{
@@ -69,8 +85,8 @@ module.exports={
   if(s.pular_proxima_cesta){await strapi.entityService.update(UID,s.id,{data:{pular_proxima_cesta:false,proxima_cobranca:addCycle(s.proxima_cobranca,s.periodicidade)}});return {pulada:true};}
   const old=await strapi.entityService.findMany('api::pagamento.pagamento',{filters:{assinatura:s.id,status:{$in:['PENDENTE','COMPROVANTE_ENVIADO']}},limit:1});
   if(old.length)throw new Error('Existe cobrança pendente para esta assinatura.');
-  const payment=await createCharge(s,u,store);
+  const charge=await createCharge(s,u,store);
   await strapi.entityService.update(UID,s.id,{data:{ultima_cobranca:new Date().toISOString(),proxima_cobranca:addCycle(s.proxima_cobranca,s.periodicidade)}});
-  return {pagamento:payment};
+  return {pagamento:charge.payment,notificacao:charge.notification ? {id:charge.notification.id,titulo:charge.notification.titulo,mensagem:charge.notification.mensagem} : null,avisoNotificacao:charge.notificationError};
  });}
 };

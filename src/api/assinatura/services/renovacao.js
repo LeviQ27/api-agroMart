@@ -18,11 +18,18 @@ const charge = async (s, store, cycleDate) => {
   const pay = await strapi.service('api::pagamento.pagamento').gerarPix({
     valor: s.valor_por_ciclo, loja: store.id, consumidor: idOf(s.cliente),
     referencia_pedido: `Assinatura #${s.id} - ${new Date(cycleDate).toISOString().slice(0,10)}`,
-    chave_pix:store.chave_pix, nome_recebedor:store.nome_recebedor_pix||store.nome,
+    chave_pix:store.chave_pix, nome_recebedor:store.nome_recebedor_pix,
     cidade_recebedor:store.cidade_recebedor_pix||'BRASILIA',
     data_vencimento:due.toISOString(),observacao:`Renovação ${s.periodicidade.toLowerCase()}`,
   }, { id:idOf(store.agricultor), loja:store, role:{name:'Agricultor'} });
   await strapi.entityService.update(PID,pay.id,{data:{assinatura:s.id}});
+  // A notificação não pode impedir a cobrança de ser criada.
+  try {
+    await strapi.service('api::notificacao.notificacao').criarCobrancaAssinatura({
+      clienteId:idOf(s.cliente), assinaturaId:s.id, pagamentoId:pay.id,
+      valor:s.valor_por_ciclo,lojaNome:store.nome,primeiraCobranca:false
+    });
+  } catch(error){ strapi.log.error(`Cobrança ${pay.id}: falha ao criar notificação: ${error.message}`); }
   return pay;
 };
 module.exports = () => ({
@@ -37,7 +44,7 @@ module.exports = () => ({
         if (latest && latest.status !== 'APROVADO') {
           const due = latest.data_vencimento ? new Date(latest.data_vencimento) : new Date(new Date(latest.createdAt).getTime()+3*MS_DAY);
           if (now > due) {
-            await strapi.entityService.update(UID,s.id,{data:{status:'CANCELADA'}});
+            await strapi.entityService.update(UID,s.id,{data:{status:'CANCELADA',motivo_cancelamento:'Cancelada automaticamente após 3 dias sem pagamento aprovado',cancelada_em:now.toISOString()}});
             strapi.log.info(`Assinatura ${s.id} cancelada: cobrança ${latest.id} sem aprovação em 3 dias.`);
           }
           continue;

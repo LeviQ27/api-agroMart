@@ -55,6 +55,7 @@ const toBigInteger = (value) => {
 const toStringOrUndefined = (value) => isBlank(value) ? undefined : String(value);
 
 const toEnumOrUndefined = (value) => isBlank(value) ? undefined : value;
+const regioesValidasEndereco = new Set(require('../../endereco/content-types/endereco/schema.json').attributes.bairro.enum);
 
 
 const getRelationId = (relation) => {
@@ -91,6 +92,12 @@ const buildEnderecoPayload = (data = {}) => {
   const hasAddressField = ['cep', 'rua', 'numero', 'bairro', 'cidade', 'complemento'].some((field) => endereco[field] !== undefined && endereco[field] !== null && endereco[field] !== '');
   if (!hasAddressField) return null;
 
+  if (endereco.bairro && !regioesValidasEndereco.has(endereco.bairro)) {
+    throw new Error('Região administrativa inválida. Selecione uma opção disponível no formulário.');
+  }
+  if (endereco.numero && !/^\d+$/.test(String(endereco.numero).trim())) {
+    throw new Error('O número do endereço deve conter somente dígitos.');
+  }
   return compact({
     cep: toStringOrUndefined(endereco.cep),
     rua: toStringOrUndefined(endereco.rua),

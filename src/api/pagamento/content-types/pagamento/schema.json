@@ -14,7 +14,7 @@
   "attributes": {
     "referencia_pedido": {
       "type": "string",
-      "required": true
+      "required": false
     },
     "valor": {
       "type": "decimal",

@@ -1,0 +1,45 @@
+{
+  "kind": "collectionType",
+  "collectionName": "notificacoes_agromart",
+  "info": {
+    "singularName": "notificacao",
+    "pluralName": "notificacoes",
+    "displayName": "Notificação AgroMart"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "cliente": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "titulo": {
+      "type": "string",
+      "required": true
+    },
+    "mensagem": {
+      "type": "text",
+      "required": true
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "COBRANCA_ASSINATURA",
+        "GERAL"
+      ],
+      "default": "GERAL"
+    },
+    "lida": {
+      "type": "boolean",
+      "default": false
+    },
+    "pagamento_id": {
+      "type": "integer"
+    },
+    "assinatura_id": {
+      "type": "integer"
+    }
+  }
+}

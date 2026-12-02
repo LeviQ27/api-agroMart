@@ -103,7 +103,7 @@ module.exports = ({ strapi }) => ({
     });
 
     const chavePix = data.chave_pix || loja.chave_pix || process.env.AGROMART_PIX_KEY || 'pix@agromart.local';
-    const nomeRecebedor = data.nome_recebedor || loja.nome_recebedor_pix || loja.nome || 'CSA AGROMART';
+    const nomeRecebedor = loja.nome_recebedor_pix || '';
     const cidadeRecebedor = data.cidade_recebedor || loja.cidade_recebedor_pix || 'BRASILIA';
 
     await strapi.service('api::pagamento.pagamento').gerarPix({

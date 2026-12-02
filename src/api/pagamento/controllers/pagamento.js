@@ -141,9 +141,7 @@ module.exports = {
     return handle(ctx, async () => {
       const user = await requireFarmer(ctx);
       const data = getBodyData(ctx);
-      const required = ['chave_pix', 'nome_recebedor'];
-      const missing = required.filter((field) => data[field] === undefined || data[field] === null || data[field] === '');
-      if (missing.length) throw new Error(`Campos obrigatórios ausentes: ${missing.join(', ')}`);
+      if (!data.loja) throw new Error('Selecione uma loja para gerar a cobrança Pix.');
       const pagamento = await strapi.service('api::pagamento.pagamento').gerarPix(data, user);
       ok(ctx, pagamento);
     });

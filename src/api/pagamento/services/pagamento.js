@@ -1,5 +1,7 @@
 'use strict';
 
+const { analyzeReceipt } = require('./ocr-comprovante');
+
 const removeAccents = (value = '') => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const onlyAlphaNum = (value = '') => removeAccents(value).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const formatAmount = (amount) => Number(amount || 0).toFixed(2);
@@ -159,7 +161,7 @@ module.exports = ({ strapi }) => ({
     let extrato;
     const extratoId = toId(data.extrato);
     const pedidoId = toId(data.pedido);
-    if (extratoId) {
+    if (extratoId && !pedidoId) {
       extrato = await strapi.entityService.findOne('api::extrato.extrato', extratoId, {
         populate: ['user', 'loja', 'itens', 'itens.produto_avulso', 'itens.plano'],
       });
@@ -171,15 +173,26 @@ module.exports = ({ strapi }) => ({
     }
 
     const loja = toId(data.loja) || toId(extrato?.loja) || toId(user?.loja);
+    const ownStoreId = toId(user?.loja);
+    if (ownStoreId && loja && Number(ownStoreId) !== Number(loja)) {
+      throw new Error('Não é permitido gerar cobrança para outra loja.');
+    }
     const consumidor = toId(data.consumidor) || toId(extrato?.user);
     const referenciaPedido = data.referencia_pedido || (pedidoId ? `Pedido #${pedidoId}` : (extratoId ? `Pedido #${extratoId}` : undefined));
-    if (!referenciaPedido) throw new Error('Referência do pedido é obrigatória.');
 
+    const store = loja ? await strapi.entityService.findOne('api::loja.loja', loja) : null;
+    if (!store) throw new Error('Loja não encontrada para gerar a cobrança Pix.');
+    const receiverName = String(store.nome_recebedor_pix || '').trim();
+    const pixKey = String(store.chave_pix || '').trim();
+    if (!receiverName || !pixKey) {
+      throw new Error('Cadastre a Razão Social do recebedor e a chave Pix em Minha Loja antes de gerar uma cobrança.');
+    }
+    const receiverCity = store.cidade_recebedor_pix || 'BRASILIA';
     const txid = data.txid || `AGRO${Date.now()}`.slice(0, 25);
     const pixPayload = buildPixPayload({
-      chavePix: data.chave_pix,
-      nomeRecebedor: data.nome_recebedor,
-      cidadeRecebedor: data.cidade_recebedor,
+      chavePix: pixKey,
+      nomeRecebedor: receiverName,
+      cidadeRecebedor: receiverCity,
       valor,
       txid,
     });
@@ -188,19 +201,19 @@ module.exports = ({ strapi }) => ({
 
     return strapi.entityService.create('api::pagamento.pagamento', {
       data: {
-        referencia_pedido: referenciaPedido,
+        ...(referenciaPedido ? { referencia_pedido: referenciaPedido } : {}),
         valor,
         status: 'PENDENTE',
         tipo: 'PIX',
-        chave_pix: data.chave_pix,
-        nome_recebedor: data.nome_recebedor,
-        cidade_recebedor: data.cidade_recebedor || 'BRASILIA',
+        chave_pix: pixKey,
+        nome_recebedor: receiverName,
+        cidade_recebedor: receiverCity,
         txid,
         pix_copia_cola: pixPayload,
         qr_code_url: qrCodeUrl,
         observacao: data.observacao,
         data_vencimento: data.data_vencimento,
-        extrato: extratoId,
+        ...(extrato && extratoId ? { extrato: extratoId } : {}),
         pedido: pedidoId,
         loja,
         consumidor,
@@ -220,24 +233,24 @@ module.exports = ({ strapi }) => ({
     }
     assertCanTransition(pagamento, 'registrar comprovante');
 
-    let uploadedFileId = data.comprovante;
     const file = files?.comprovante || files?.files || files?.['files.comprovante'];
-    if (file) {
-      const uploaded = await strapi.plugin('upload').service('upload').upload({ data: {}, files: file });
-      uploadedFileId = uploaded?.[0]?.id;
-    }
+    const attachment = Array.isArray(file) ? file[0] : file;
+    if (!attachment) throw new Error('Selecione um arquivo de comprovante para análise OCR.');
+
+    // Resultado de OCR e ID do anexo são sempre calculados pelo servidor;
+    // não confiar em campos enviados pelo cliente.
+    const ocrResultado = await analyzeReceipt(attachment, pagamento);
+    const uploaded = await strapi.plugin('upload').service('upload').upload({ data: {}, files: attachment });
+    const uploadedFileId = uploaded?.[0]?.id;
+    if (!uploadedFileId) throw new Error('Falha ao salvar o comprovante na API.');
 
     const updateData = {
       status: 'COMPROVANTE_ENVIADO',
-      observacao: data.observacao || pagamento.observacao || 'Comprovante registrado sem anexo pela interface web.',
-      ocr_resultado: data.ocr_resultado || pagamento.ocr_resultado || {
-        situacao: 'PENDENTE_ANALISE_MANUAL',
-        mensagem: 'Comprovante recebido/registrado. Validação OCR preparada para evolução futura com Tesseract.',
-      },
-      historico_status: appendHistory(pagamento, 'COMPROVANTE_ENVIADO', data.observacao || 'Comprovante registrado'),
+      observacao: data.observacao || pagamento.observacao || 'Comprovante enviado pelo cliente.',
+      ocr_resultado: ocrResultado,
+      comprovante: uploadedFileId,
+      historico_status: appendHistory(pagamento, 'COMPROVANTE_ENVIADO', `Comprovante anexado; OCR: ${ocrResultado.situacao}`),
     };
-
-    if (uploadedFileId) updateData.comprovante = uploadedFileId;
 
     return strapi.entityService.update('api::pagamento.pagamento', id, {
       data: updateData,
