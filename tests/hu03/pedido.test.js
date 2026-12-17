@@ -7,7 +7,7 @@ const { getAuthenticatedUser } = require('../../src/api/pedido/services/autentic
 const mockStrapi = () => {
   const calls = [];
   const db = {
-    'api::loja.loja': { id: 9, nome: 'Loja', publishedAt: '2026-01-01', chave_pix: 'pix@loja.test', nome_recebedor_pix: 'AgroMart', cidade_recebedor_pix: 'Brasilia' },
+    'api::loja.loja': { id: 9, nome: 'Loja', publishedAt: '2026-01-01' },
     'api::produto-avulso.produto-avulso': { id: 8, nome: 'Tomate', valor: 3.25, quantidade: 7, publishedAt: '2026-01-01', loja: { id: 9 } },
     'api::cesta.cesta': { id: 10, valor: 20, quantidade: 5, publishedAt: '2026-01-01', loja: { id: 9 } },
     'api::plano.plano': { id: 12, nome: 'Plano', valor: 40, quantidade: 8, publishedAt: '2026-01-01', lojas: [{ id: 9 }] },
@@ -32,8 +32,7 @@ test('pedidos persistidos com usuario autenticado e total calculado no servidor'
   assert.equal(result.itens[0].valor_unitario, 3.25);
   assert.equal(result.status, 'AGUARDANDO_PAGAMENTO');
   assert.equal(result.endereco_entrega, 44);
-  assert.equal(calls.filter(c => c.uid === 'api::pedido.pedido' && c.data).length, 1);
-  assert.equal(calls.filter(c => c.uid === 'api::pagamento.pagamento' && c.data).length, 1);
+  assert.equal(calls.length, 1);
 });
 
 test('rejeita item de outra loja', async () => {

@@ -1,7 +1,5 @@
 "use strict";
 
-const pagamentoService = require('../../pagamento/services/pagamento');
-
 const ERROR = (message, status = 400) => Object.assign(new Error(message), { status });
 const TYPES = {
   produto: { uid: 'api::produto-avulso.produto-avulso', label: 'produto' },
@@ -53,16 +51,15 @@ const normalizeAndValidate = async (data, strapi) => {
   if (!Number.isSafeInteger(totalCentavos) || totalCentavos <= 0) throw ERROR('Valor total inválido.');
   const tipoEntrega = data.tipo_entrega || 'Receber';
   if (!['Receber', 'Buscar'].includes(tipoEntrega)) throw ERROR('Tipo de entrega inválido.');
-  return { lojaId, loja, itens, valorTotal: totalCentavos / 100, tipoEntrega };
+  return { lojaId, itens, valorTotal: totalCentavos / 100, tipoEntrega };
 };
 
 module.exports = ({ strapi }) => ({
   async createPedido(data = {}, user) {
-    const { lojaId, loja, itens, valorTotal, tipoEntrega } = await normalizeAndValidate(data, strapi);
-    // Falha antes de criar o pedido quando a loja não possui dados Pix.
-    pagamentoService._test.pixConfig(loja);
-    // Identidade e preço são calculados no servidor; a cobrança é vinculada ao pedido persistido.
-    const pedido = await strapi.entityService.create('api::pedido.pedido', {
+    const { lojaId, itens, valorTotal, tipoEntrega } = await normalizeAndValidate(data, strapi);
+    // O valor e a identidade do cliente são obtidos exclusivamente no servidor.
+    // A emissão da cobrança Pix pertence à HU05; não é iniciada nesta história.
+    return strapi.entityService.create('api::pedido.pedido', {
       data: {
         codigo: `PED-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
         status: 'AGUARDANDO_PAGAMENTO',
@@ -72,45 +69,14 @@ module.exports = ({ strapi }) => ({
         historico_status: [{ status: 'AGUARDANDO_PAGAMENTO', data: new Date().toISOString(), observacao: 'Pedido criado pelo cliente' }],
       },
     });
-    try {
-      await pagamentoService({ strapi }).createForPedido(pedido, loja, user.id);
-    } catch (originalError) {
-      // Não deixar pedido confirmado sem cobrança quando a emissão falhar.
-      try {
-        await strapi.entityService.delete('api::pedido.pedido', pedido.id);
-      } catch (rollbackError) {
-        strapi.log?.error?.('HU05: falha ao reverter pedido sem cobrança', rollbackError);
-        throw ERROR('Falha ao emitir cobrança e ao reverter o pedido. Entre em contato com o suporte.', 500);
-      }
-      throw originalError;
-    }
-    return pedido;
   },
   async findMine(userId) {
-    const rows = await strapi.entityService.findMany('api::pedido.pedido', {
+    return strapi.entityService.findMany('api::pedido.pedido', {
       filters: { cliente: { id: userId } },
-      populate: ['cliente', 'loja'],
+      populate: ['loja'],
       sort: { createdAt: 'desc' },
       limit: 100,
     });
-    // Nunca confiar em filtros do cliente nem devolver objetos completos
-    // de usuário, loja, endereço ou metadados internos.
-    return (Array.isArray(rows) ? rows : [])
-      .filter(row => relationId(row.cliente) === Number(userId))
-      .map(row => ({
-        id: row.id,
-        codigo: row.codigo,
-        status: row.status,
-        tipo_entrega: row.tipo_entrega,
-        valor_total: row.valor_total,
-        createdAt: row.createdAt,
-        loja: row.loja ? { id: relationId(row.loja), nome: String(row.loja.nome || '') } : null,
-        itens: (Array.isArray(row.itens) ? row.itens : []).map(item => ({
-          id: item.id, tipo: item.tipo, nome: item.nome,
-          quantidade: item.quantidade, valor_unitario: item.valor_unitario,
-          valor_total: item.valor_total,
-        })),
-      }));
   },
 });
 module.exports._test = { validateItem, normalizeAndValidate };
