@@ -71,30 +71,12 @@ module.exports = ({ strapi }) => ({
     });
   },
   async findMine(userId) {
-    const rows = await strapi.entityService.findMany('api::pedido.pedido', {
+    return strapi.entityService.findMany('api::pedido.pedido', {
       filters: { cliente: { id: userId } },
-      populate: ['cliente', 'loja'],
+      populate: ['loja'],
       sort: { createdAt: 'desc' },
       limit: 100,
     });
-    // Nunca confiar em filtros do cliente nem devolver objetos completos
-    // de usuário, loja, endereço ou metadados internos.
-    return (Array.isArray(rows) ? rows : [])
-      .filter(row => relationId(row.cliente) === Number(userId))
-      .map(row => ({
-        id: row.id,
-        codigo: row.codigo,
-        status: row.status,
-        tipo_entrega: row.tipo_entrega,
-        valor_total: row.valor_total,
-        createdAt: row.createdAt,
-        loja: row.loja ? { id: relationId(row.loja), nome: String(row.loja.nome || '') } : null,
-        itens: (Array.isArray(row.itens) ? row.itens : []).map(item => ({
-          id: item.id, tipo: item.tipo, nome: item.nome,
-          quantidade: item.quantidade, valor_unitario: item.valor_unitario,
-          valor_total: item.valor_total,
-        })),
-      }));
   },
 });
 module.exports._test = { validateItem, normalizeAndValidate };

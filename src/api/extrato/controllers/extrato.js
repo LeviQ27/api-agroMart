@@ -4,28 +4,60 @@ const { getAuthenticatedUser } = require('../../pedido/services/autenticacao');
 const { getId } = require('../services/consulta-agricultor');
 const { toPrivateExtrato } = require('../services/privacidade');
 
-// HU35: dados pessoais não são entregues pelo endpoint de extratos.
-// Consulta apenas a identidade do token, ignorando filtros user/loja da URL.
-module.exports = {
+module.exports = createCoreController("api::extrato.extrato", ({ strapi }) => ({
+  // HU02: o endpoint legado também exige autenticação para impedir consultas globais.
   async find(ctx) {
     try {
-      const user = await getAuthenticatedUser(ctx, strapi);
-      if (!user) return ctx.unauthorized('Autenticação obrigatória.');
-      const records = await strapi.entityService.findMany('api::extrato.extrato', {
-        filters: { user: { id: user.id } },
-        populate: ['user', 'loja', 'itens'],
-        sort: { createdAt: 'desc' }, limit: 100,
+      const authorization = String(ctx.request.header.authorization || '');
+      const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
+      if (!match) return ctx.unauthorized('Autenticação obrigatória.');
+      let decoded;
+      try {
+        decoded = await strapi.plugin('users-permissions').service('jwt').verify(match[1]);
+      } catch (_) {
+        return ctx.unauthorized('Sessão inválida.');
+      }
+      const userId = Number(decoded?.id);
+      if (!Number.isSafeInteger(userId) || userId <= 0) return ctx.unauthorized('Sessão inválida.');
+      const user = await strapi.entityService.findOne('plugin::users-permissions.user', userId, {
+        populate: ['loja'],
       });
-      ctx.body = {
-        data: (Array.isArray(records) ? records : [])
-          .filter(row => getId(row.user) === Number(user.id))
-          .map(toPrivateExtrato),
-      };
+      if (!user || user.blocked) return ctx.unauthorized('Usuário sem acesso.');
+      // Consulta do próprio cliente. O query parameter `user` jamais concede acesso a terceiros.
+      const records = await strapi.entityService.findMany('api::extrato.extrato', {
+        filters: { user: { id: userId } },
+        populate: ['loja', 'user', 'itens'],
+        sort: { createdAt: 'desc' },
+        limit: 100,
+      });
+      return records
+        .filter((record) => Number(record.user?.id) === userId)
+        .map((record) => transformObjectKeys(record));
     } catch (_) {
       return ctx.internalServerError('Falha ao consultar extratos.');
     }
   },
   async findOne(ctx) {
+    try {
+      const authorization = String(ctx.request.header.authorization || '');
+      const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
+      if (!match) return ctx.unauthorized('Autenticação obrigatória.');
+      let decoded;
+      try {
+        decoded = await strapi.plugin('users-permissions').service('jwt').verify(match[1]);
+      } catch (_) { return ctx.unauthorized('Sessão inválida.'); }
+      const userId = Number(decoded?.id);
+      if (!Number.isSafeInteger(userId) || userId <= 0) return ctx.unauthorized('Sessão inválida.');
+      const user = await strapi.entityService.findOne('plugin::users-permissions.user', userId);
+      if (!user || user.blocked) return ctx.unauthorized('Usuário sem acesso.');
+      const record = await strapi.entityService.findOne('api::extrato.extrato', ctx.params.id, {
+        populate: ['loja', 'user', 'itens'],
+      });
+      if (!record || Number(record.user?.id) !== userId) return ctx.notFound('Extrato não encontrado.');
+      return transformObjectKeys(record);
+    } catch (_) { return ctx.internalServerError('Falha ao consultar extrato.'); }
+  },
+  async create(ctx) {
     try {
       const user = await getAuthenticatedUser(ctx, strapi);
       if (!user) return ctx.unauthorized('Autenticação obrigatória.');
