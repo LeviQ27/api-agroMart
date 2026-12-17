@@ -1,12 +1,8 @@
 "use strict";
 
-/**
- * extrato controller
- */
-const {
-  transformObjectKeys,
-} = require("../../../middlewares/helpers/transformObject");
-const { createCoreController } = require("@strapi/strapi").factories;
+const { getAuthenticatedUser } = require('../../pedido/services/autenticacao');
+const { getId } = require('../services/consulta-agricultor');
+const { toPrivateExtrato } = require('../services/privacidade');
 
 module.exports = createCoreController("api::extrato.extrato", ({ strapi }) => ({
   // HU02: o endpoint legado também exige autenticação para impedir consultas globais.
@@ -63,36 +59,17 @@ module.exports = createCoreController("api::extrato.extrato", ({ strapi }) => ({
   },
   async create(ctx) {
     try {
-      const body = ctx.request.body.data;
-
-      let itens_id = [];
-
-      await Promise.all(
-        body.itens.produtos.map(async (item) => {
-          const produto = await strapi.db
-            .query("api::produto-avulso.produto-avulso")
-            .create({ data: { nome: item.produto } });
-          const data = await strapi.db.query("api::item.item").create({
-            data: {
-              produto_avulso: produto.id,
-              quantidade: item.quantidade,
-              valor: item.valor,
-            },
-          });
-          itens_id.push(data.id);
-        })
-      );
-      const data = await strapi.service("api::extrato.extrato").create({
-        valor: body.valor,
-        user: body.user,
-        loja: body.loja,
-        pagamento_realizado: body.pagamento_realizado,
-        itens: itens_id,
+      const user = await getAuthenticatedUser(ctx, strapi);
+      if (!user) return ctx.unauthorized('Autenticação obrigatória.');
+      const id = getId(ctx.params?.id);
+      if (!id) return ctx.badRequest('Identificador inválido.');
+      const record = await strapi.entityService.findOne('api::extrato.extrato', id, {
+        populate: ['user', 'loja', 'itens'],
       });
-
-      ctx.body = data;
-    } catch (err) {
-      ctx.throw(500, err);
+      if (!record || getId(record.user) !== Number(user.id)) return ctx.notFound('Extrato não encontrado.');
+      ctx.body = { data: toPrivateExtrato(record) };
+    } catch (_) {
+      return ctx.internalServerError('Falha ao consultar extrato.');
     }
   },
-}));
+};
