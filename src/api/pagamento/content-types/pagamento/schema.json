@@ -1,0 +1,80 @@
+{
+  "kind": "collectionType",
+  "collectionName": "pagamentos_agromart",
+  "info": {
+    "singularName": "pagamento",
+    "pluralName": "pagamentos",
+    "displayName": "Cobrança Pix AgroMart",
+    "description": "Cobrança Pix vinculada a um pedido confirmado"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "referencia_pedido": {
+      "type": "string",
+      "required": true
+    },
+    "valor": {
+      "type": "decimal",
+      "required": true
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": [
+        "PENDENTE",
+        "COMPROVANTE_ENVIADO",
+        "APROVADO",
+        "REJEITADO",
+        "EXPIRADO"
+      ],
+      "default": "PENDENTE",
+      "required": true
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "PIX"
+      ],
+      "default": "PIX",
+      "required": true
+    },
+    "chave_pix": {
+      "type": "string",
+      "required": true
+    },
+    "nome_recebedor": {
+      "type": "string",
+      "required": true
+    },
+    "cidade_recebedor": {
+      "type": "string"
+    },
+    "txid": {
+      "type": "string",
+      "required": true
+    },
+    "pix_copia_cola": {
+      "type": "text",
+      "required": true
+    },
+    "historico_status": {
+      "type": "json"
+    },
+    "pedido": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::pedido.pedido"
+    },
+    "loja": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::loja.loja"
+    },
+    "consumidor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    }
+  }
+}
