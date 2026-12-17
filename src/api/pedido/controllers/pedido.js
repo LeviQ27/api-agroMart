@@ -20,6 +20,17 @@ module.exports = {
       respondError(ctx, error);
     }
   },
+  async findPix(ctx) {
+    try {
+      const user = await getAuthenticatedUser(ctx, strapi);
+      if (!user) return ctx.unauthorized('Autenticação obrigatória.');
+      const { getPixForPedido } = require('../../pagamento/services/consulta-pix');
+      const pix = await getPixForPedido(strapi, ctx.params.id, user.id);
+      ctx.body = { data: pix };
+    } catch (error) {
+      respondError(ctx, error);
+    }
+  },
   async findMine(ctx) {
     try {
       const user = await getAuthenticatedUser(ctx, strapi);
