@@ -6,8 +6,8 @@ const routes = require('../../src/api/pagamento/routes/pagamento').routes;
 const own = { id: 11, consumidor: { id: 8 }, pedido: { id: 20 }, valor: '23.50', status: 'PENDENTE', referencia_pedido: 'PED-20', nome_recebedor: 'Feira', chave_pix: 'private-key', pix_copia_cola: 'private', historico_status: [{ secret: 'hidden' }] };
 const other = { ...own, id: 12, consumidor: { id: 9 } };
 const db = rows => ({ entityService: { findMany: async () => rows, findOne: async () => rows[0] } });
-test('apenas rotas GET de consulta protegida são expostas', () => {
-  assert.deepEqual(routes.map(r => [r.method, r.path]), [['GET', '/pagamentos/me'], ['GET', '/pagamentos/:id']]);
+test('consultas protegidas e envio de comprovante estão expostos, sem escrita direta de pagamentos', () => {
+  assert.deepEqual(routes.map(r => [r.method, r.path]), [['GET', '/pagamentos/me'], ['GET', '/pagamentos/:id'], ['POST', '/pagamentos/:id/comprovante']]);
 });
 test('lista somente cobranças do cliente autenticado mesmo se backend ignorar filtro', async () => {
   const results = await listMine(db([own, other]), 8);

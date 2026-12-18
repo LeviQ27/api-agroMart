@@ -75,6 +75,26 @@
       "type": "relation",
       "relation": "manyToOne",
       "target": "plugin::users-permissions.user"
+    },
+    "comprovante_chave": {
+      "type": "string",
+      "private": true
+    },
+    "comprovante_nome": {
+      "type": "string",
+      "private": true
+    },
+    "comprovante_mime": {
+      "type": "string",
+      "private": true
+    },
+    "comprovante_tamanho": {
+      "type": "integer",
+      "private": true
+    },
+    "comprovante_enviado_em": {
+      "type": "datetime",
+      "private": true
     }
   }
 }
