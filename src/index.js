@@ -1,49 +1,23 @@
 'use strict';
 
-async function setAuthenticatedPermissions(newPermissions, publicRole) {
-  const allPermissionsToCreate = [];
-  Object.keys(newPermissions).map((controller) => {
-    const actions = newPermissions[controller];
-    const permissionsToCreate = actions.map((action) => {
-      return strapi.query("plugin::users-permissions.permission").create({
-        data: {
-          action: `api::${controller}.${controller}.${action}`,
-          role: publicRole.id,
-        },
-      });
-    });
-    allPermissionsToCreate.push(...permissionsToCreate);
-  });
-  await Promise.all(allPermissionsToCreate);
+// O projeto usa rotas customizadas de notificações com autenticação JWT no
+// controlador. Não registrar permissões para ações inexistentes (como find).
+// Também remove entradas antigas criadas por versões anteriores do bootstrap.
+async function limparPermissoesLegadasNotificacao(strapi) {
+  const permission = strapi.query('plugin::users-permissions.permission');
+  const actions = [
+    'api::notificacao.notificacao.find',
+    'api::notificacao.notificacao.findOne',
+    'api::notificacao.notificacao.create',
+    'api::notificacao.notificacao.update',
+    'api::notificacao.notificacao.delete',
+  ];
+  for (const action of actions) {
+    const antigas = await permission.findMany({ where: { action } });
+    for (const antiga of antigas) await permission.delete({ where: { id: antiga.id } });
+  }
 }
-async function boostrapPermissions(){
-  const authenticatedRole = await strapi
-  .query("plugin::users-permissions.role")
-  .findOne({
-    where: {
-      type: "authenticated",
-    },
-  });
-  await setAuthenticatedPermissions({
-    'assinante' : ['create','delete','find','findOne','update'],
-    'cesta' : ['create','delete','find','findOne','update'],
-    'devices': [ 'findUserExpoPushToken','update' ],
-    'endereco' : ['create','delete','find','findOne','update'],
-    'extrato' : ['create','delete','find','findOne','update'],
-    'loja' : ['create','delete','find','findOne','update'],
-    'notificacao' : ['find'],
-    'plano' : ['create','delete','find','findOne','update'],
-    'produto-avulso' : ['create','delete','find','findOne','update'],
-  }, authenticatedRole );
-  // se necessario pegar a const defaultRole = await strapi.query('plugin::users-permissions.role').findOne({}, []);
-  
-  await strapi.query("plugin::users-permissions.permission").create({
-    data: {
-      action: `plugin::users-permissions.user.update`,
-      role: authenticatedRole.id,
-    },
-  });
-};
+
 module.exports = {
   /**
    * An asynchronous register function that runs before
@@ -64,7 +38,24 @@ module.exports = {
    */
 
 
-  bootstrap(strapi) {
-    boostrapPermissions();
+  bootstrap({ strapi }) {
+    const { EventEmitter } = require('events');
+    strapi.agromartEvents = new EventEmitter();
+    strapi.agromartEvents.setMaxListeners(1000);
+    const tracked = [
+      'api::pagamento.pagamento', 'api::pedido.pedido', 'api::assinatura.assinatura',
+      'api::plano.plano', 'api::cesta.cesta', 'api::produto-avulso.produto-avulso',
+    ];
+    strapi.db.lifecycles.subscribe({
+      models: tracked,
+      afterCreate(event) { strapi.agromartEvents.emit('change', { model: event.model.uid }); },
+      afterUpdate(event) { strapi.agromartEvents.emit('change', { model: event.model.uid }); },
+      afterDelete(event) { strapi.agromartEvents.emit('change', { model: event.model.uid }); },
+    });
+    // As permissões das rotas padrão são administradas no painel do Strapi.
+    // Não criar permissões indiscriminadamente em cada reinicialização.
+    limparPermissoesLegadasNotificacao(strapi).catch(error => {
+      strapi.log.error(`Falha ao limpar permissões antigas de notificações: ${error.message}`);
+    });
   },
 };

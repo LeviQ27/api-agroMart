@@ -37,6 +37,13 @@
       "relation": "manyToOne",
       "target": "api::loja.loja",
       "inversedBy": "cestas"
+    },
+    "nome": {
+      "type": "string",
+      "required": false
+    },
+    "composicao": {
+      "type": "json"
     }
   }
 }

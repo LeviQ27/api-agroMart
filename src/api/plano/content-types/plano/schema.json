@@ -50,6 +50,35 @@
       "relation": "manyToMany",
       "target": "api::loja.loja",
       "inversedBy": "planos"
+    },
+    "periodicidade": {
+      "type": "enumeration",
+      "enum": [
+        "SEMANAL",
+        "MENSAL"
+      ],
+      "default": "SEMANAL",
+      "required": true
+    },
+    "cestas": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::cesta.cesta"
+    },
+    "desconto_percentual": {
+      "type": "decimal",
+      "default": 0,
+      "min": 0,
+      "max": 100
+    },
+    "composicao": {
+      "type": "json"
+    },
+    "valor_original": {
+      "type": "decimal"
+    },
+    "valor_economizado": {
+      "type": "decimal"
     }
   }
 }
