@@ -121,3 +121,6 @@ build
 package-lock.json
 yarn-lock.json
 config.ini
+
+# Comprovantes privados (nunca versionar uploads de clientes)
+private/comprovantes/
